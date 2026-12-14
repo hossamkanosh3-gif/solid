@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AgroSense | Soil Salinity Telemetry</title>
+  <title>VerdantPulse | Soil Salinity Telemetry</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <style>
     :root {
-      --bg-overlay: rgba(8, 24, 15, 0.72);
-      --card-bg: rgba(14, 36, 23, 0.85);
+      --bg-overlay: rgba(7, 22, 14, 0.72);
+      --card-bg: rgba(13, 34, 22, 0.86);
       --card-border: rgba(134, 239, 172, 0.24);
       --text-main: #f0fdf4;
       --text-muted: #bbf7d0;
@@ -29,7 +29,7 @@
       color: var(--text-main);
       background:
         linear-gradient(var(--bg-overlay), var(--bg-overlay)),
-        url("https://images.unsplash.com/photo-1500937359365-8b29d8ab2945?auto=format&fit=crop&w=1920&q=80")
+        url("https://images.unsplash.com/photo-1501004318641-b39e6451bec6?auto=format&fit=crop&w=1920&q=80")
         center/cover fixed no-repeat;
       padding: 24px;
     }
@@ -72,7 +72,7 @@
     }
 
     .wifi-controls input {
-      background: rgba(6, 18, 11, 0.85);
+      background: rgba(5, 16, 10, 0.88);
       border: 1px solid rgba(134, 239, 172, 0.35);
       color: #ffffff;
       padding: 10px 14px;
@@ -229,12 +229,12 @@
   <div class="container">
     <header>
       <div class="brand">
-        <h1>AgroSense Soil Salinity Monitor</h1>
-        <p>Raspberry Pi Pico W Wi-Fi Telemetry (GP26 | LEDs GP22 White, GP21 Green, GP20 Red)</p>
+        <h1>VerdantPulse Soil Salinity Monitor</h1>
+        <p>Pico W Wi-Fi Telemetry (GP26 | LEDs: GP22 White, GP21 Green, GP20 Red)</p>
       </div>
 
       <div class="wifi-controls">
-        <input type="text" id="picoIpInput" placeholder="Pico IP (e.g. 192.168.1.120)" value="" />
+        <input type="text" id="picoIpInput" placeholder="Pico IP (e.g. 192.168.1.54)" value="192.168.1.54" />
         <button class="btn btn-connect" onclick="connectWiFi()">Connect Wi-Fi</button>
         <button class="btn btn-disconnect" onclick="disconnectWiFi()">Disconnect</button>
         <div class="status-badge">
@@ -275,13 +275,13 @@
         <div class="card-label">AI Message - Field Guardian Action Plan</div>
         <div class="scenario-tag" id="scenarioCode">SCENARIO: DISCONNECTED (0% BASELINE)</div>
         <div class="ai-box" id="aiMessage">
-          No connection is active with the Raspberry Pi Pico W, so all readings remain at zero without simulated numbers. Enter the Pico IP address and click Connect Wi-Fi to start live telemetry. Keeping soil salt levels controlled protects roots and prevents soil degradation.
+          No connection is active with the Pico W, so all readings remain at zero without simulated numbers. Enter the Pico IP address and click Connect Wi-Fi to start live telemetry. Keeping soil salinity controlled protects root uptake and prevents soil degradation.
         </div>
       </div>
 
       <div class="card">
         <div class="card-label">Serial & Live Stream Monitor</div>
-        <div class="serial-box" id="serialMonitor">[SYSTEM] Disconnected. Enter Pico IP and click Connect Wi-Fi.</div>
+        <div class="serial-box" id="serialMonitor">[SYSTEM] Disconnected. Click Connect Wi-Fi to start live stream.</div>
       </div>
     </section>
 
@@ -345,6 +345,7 @@
     const ALL_SCENARIOS = [...SCENARIOS, ...EXTRA_SCENARIOS];
 
     let isConnected = false;
+    let isFetching = false;
     let pollTimer = null;
     const MAX_POINTS = 40;
 
@@ -387,7 +388,7 @@
       if (!connected) {
         return {
           tag: "SCENARIO: DISCONNECTED (0% BASELINE)",
-          msg: "Connection to the Raspberry Pi Pico W is inactive, so all readings are held at zero without simulated numbers. Click Connect Wi-Fi with a valid Pico IP to start live telemetry. Keeping soil salinity monitored helps protect roots and prevent soil degradation."
+          msg: "Connection to the Pico W is inactive, so all readings are held at zero without simulated numbers. Click Connect Wi-Fi with a valid Pico IP to start live telemetry. Keeping soil salinity controlled protects root uptake and prevents soil degradation."
         };
       }
       if (!hasData) {
@@ -428,21 +429,27 @@
     }
 
     async function pollTelemetry() {
-      if (!isConnected) return;
+      if (!isConnected || isFetching) return;
       const ip = document.getElementById("picoIpInput").value.trim();
       if (!ip) return;
 
+      isFetching = true;
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 350);
       const baseUrl = ip.startsWith("http") ? ip.replace(/\/+$/, "") : `http://${ip}:5000`;
 
       try {
-        const res = await fetch(`${baseUrl}/api/telemetry`, { cache: "no-store" });
+        const res = await fetch(`${baseUrl}/api/telemetry`, {
+          cache: "no-store",
+          signal: controller.signal
+        });
+        clearTimeout(timeoutId);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
 
         const hasData = Boolean(data.has_data);
         if (!hasData) {
-          const waitScenario = pickScenario(0, true, false);
-          resetToZeros("Waiting for Data", "waiting", waitScenario);
+          resetToZeros("Waiting for Data", "waiting", pickScenario(0, true, false));
           appendSerial("Connected to Pico W. Waiting for sensor data...");
           return;
         }
@@ -470,16 +477,19 @@
 
         pushChartPoint(new Date().toLocaleTimeString(), pct);
       } catch (err) {
+        clearTimeout(timeoutId);
         const errScenario = pickScenario(0, false, false);
         resetToZeros("Disconnected", "", errScenario);
         appendSerial(`Connection error (${err.message}). Values reset to 0.`);
+      } finally {
+        isFetching = false;
       }
     }
 
     function connectWiFi() {
       const ip = document.getElementById("picoIpInput").value.trim();
       if (!ip) {
-        appendSerial("Please enter the Raspberry Pi Pico IP address first.");
+        appendSerial("Please enter the Pico IP address first.");
         return;
       }
 
@@ -487,7 +497,7 @@
       clearInterval(pollTimer);
       appendSerial(`Connecting to Pico W at ${ip}...`);
       pollTelemetry();
-      pollTimer = setInterval(pollTelemetry, 200);
+      pollTimer = setInterval(pollTelemetry, 350);
     }
 
     function disconnectWiFi() {
