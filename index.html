@@ -235,8 +235,8 @@
 
       <div class="wifi-controls">
         <input type="text" id="picoIpInput" placeholder="Pico IP (e.g. 192.168.1.54)" value="192.168.1.54" />
-        <button class="btn btn-connect" onclick="connectWiFi()">Connect Wi-Fi</button>
-        <button class="btn btn-disconnect" onclick="disconnectWiFi()">Disconnect</button>
+        <button class="btn btn-connect" id="connectBtn" type="button" onclick="connectWiFi()">Connect Wi-Fi</button>
+        <button class="btn btn-disconnect" id="disconnectBtn" type="button" onclick="disconnectWiFi()">Disconnect</button>
         <div class="status-badge">
           <span class="dot" id="statusDot"></span>
           <span id="connectionText">Disconnected</span>
@@ -344,9 +344,11 @@
 
     const ALL_SCENARIOS = [...SCENARIOS, ...EXTRA_SCENARIOS];
 
+    let sessionId = 0;
     let isConnected = false;
     let isFetching = false;
     let pollTimer = null;
+    let activeController = null;
     const MAX_POINTS = 40;
 
     const chartCtx = document.getElementById("salinityChart").getContext("2d");
@@ -380,7 +382,12 @@
     function appendSerial(line) {
       const box = document.getElementById("serialMonitor");
       const now = new Date().toLocaleTimeString();
-      box.textContent += `\n[${now}] ${line}`;
+      const lines = box.textContent.split("\n");
+      if (lines.length > 120) {
+        lines.splice(0, lines.length - 120);
+      }
+      lines.push(`[${now}] ${line}`);
+      box.textContent = lines.join("\n");
       box.scrollTop = box.scrollHeight;
     }
 
@@ -408,7 +415,7 @@
         salinityChart.data.labels.shift();
         salinityChart.data.datasets[0].data.shift();
       }
-      salinityChart.update();
+      salinityChart.update("none");
     }
 
     function resetToZeros(stateLabel, dotClass, aiScenario) {
@@ -429,23 +436,32 @@
     }
 
     async function pollTelemetry() {
+      const currentSession = sessionId;
       if (!isConnected || isFetching) return;
+
       const ip = document.getElementById("picoIpInput").value.trim();
       if (!ip) return;
 
       isFetching = true;
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 350);
+      activeController = new AbortController();
+      const timeoutId = setTimeout(() => {
+        if (activeController) activeController.abort();
+      }, 450);
+
       const baseUrl = ip.startsWith("http") ? ip.replace(/\/+$/, "") : `http://${ip}:5000`;
 
       try {
-        const res = await fetch(`${baseUrl}/api/telemetry`, {
+        const res = await fetch(`${baseUrl}/api/telemetry?t=${Date.now()}`, {
           cache: "no-store",
-          signal: controller.signal
+          signal: activeController.signal
         });
         clearTimeout(timeoutId);
+
+        if (!isConnected || currentSession !== sessionId) return;
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
         const data = await res.json();
+        if (!isConnected || currentSession !== sessionId) return;
 
         const hasData = Boolean(data.has_data);
         if (!hasData) {
@@ -478,10 +494,12 @@
         pushChartPoint(new Date().toLocaleTimeString(), pct);
       } catch (err) {
         clearTimeout(timeoutId);
+        if (!isConnected || currentSession !== sessionId) return;
         const errScenario = pickScenario(0, false, false);
         resetToZeros("Disconnected", "", errScenario);
         appendSerial(`Connection error (${err.message}). Values reset to 0.`);
       } finally {
+        activeController = null;
         isFetching = false;
       }
     }
@@ -493,17 +511,31 @@
         return;
       }
 
+      sessionId += 1;
       isConnected = true;
+      isFetching = false;
       clearInterval(pollTimer);
+      pollTimer = null;
+
       appendSerial(`Connecting to Pico W at ${ip}...`);
       pollTelemetry();
       pollTimer = setInterval(pollTelemetry, 350);
     }
 
     function disconnectWiFi() {
+      sessionId += 1;
       isConnected = false;
-      clearInterval(pollTimer);
-      pollTimer = null;
+      isFetching = false;
+
+      if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+      }
+      if (activeController) {
+        try { activeController.abort(); } catch (e) {}
+        activeController = null;
+      }
+
       const sc = pickScenario(0, false, false);
       resetToZeros("Disconnected", "", sc);
       appendSerial("Disconnected by user. All telemetry values set to 0.");
