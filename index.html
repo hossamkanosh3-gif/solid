@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AgroSense | Soil Salinity Telemetry</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --bg-overlay: rgba(8, 24, 15, 0.72);
+      --card-bg: rgba(14, 36, 23, 0.85);
+      --card-border: rgba(134, 239, 172, 0.24);
+      --text-main: #f0fdf4;
+      --text-muted: #bbf7d0;
+      --accent: #4ade80;
+      --danger: #f87171;
+      --warn: #facc15;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body {
+      min-height: 100vh;
+      color: var(--text-main);
+      background:
+        linear-gradient(var(--bg-overlay), var(--bg-overlay)),
+        url("https://images.unsplash.com/photo-1500937359365-8b29d8ab2945?auto=format&fit=crop&w=1920&q=80")
+        center/cover fixed no-repeat;
+      padding: 24px;
+    }
+
+    .container {
+      max-width: 1280px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      backdrop-filter: blur(12px);
+      padding: 18px 22px;
+      border-radius: 16px;
+      margin-bottom: 20px;
+    }
+
+    .brand h1 {
+      font-size: 1.5rem;
+      color: #ffffff;
+    }
+
+    .brand p {
+      font-size: 0.88rem;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+
+    .wifi-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .wifi-controls input {
+      background: rgba(6, 18, 11, 0.85);
+      border: 1px solid rgba(134, 239, 172, 0.35);
+      color: #ffffff;
+      padding: 10px 14px;
+      border-radius: 10px;
+      min-width: 220px;
+      outline: none;
+    }
+
+    .btn {
+      border: none;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-connect {
+      background: var(--accent);
+      color: #052e16;
+    }
+
+    .btn-disconnect {
+      background: rgba(248, 113, 113, 0.2);
+      color: #fecaca;
+      border: 1px solid rgba(248, 113, 113, 0.45);
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 13px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--danger);
+    }
+
+    .dot.online {
+      background: var(--accent);
+      box-shadow: 0 0 10px var(--accent);
+    }
+
+    .dot.waiting {
+      background: var(--warn);
+    }
+
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      backdrop-filter: blur(12px);
+      border-radius: 16px;
+      padding: 18px 20px;
+    }
+
+    .card-label {
+      font-size: 0.82rem;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+
+    .card-value {
+      font-size: 2rem;
+      font-weight: 700;
+      color: #ffffff;
+    }
+
+    .card-sub {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      margin-top: 6px;
+    }
+
+    .main-split {
+      display: grid;
+      grid-template-columns: 1.45fr 1fr;
+      gap: 18px;
+      margin-bottom: 20px;
+    }
+
+    @media (max-width: 960px) {
+      .main-split {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .ai-box {
+      border-left: 4px solid var(--accent);
+      padding-left: 14px;
+      margin-top: 10px;
+      line-height: 1.65;
+      color: #ecfdf5;
+      font-size: 0.98rem;
+    }
+
+    .scenario-tag {
+      display: inline-block;
+      font-size: 0.78rem;
+      padding: 4px 10px;
+      border-radius: 8px;
+      background: rgba(74, 222, 128, 0.16);
+      color: #bbf7d0;
+      margin-bottom: 10px;
+      font-weight: 600;
+    }
+
+    .serial-box {
+      background: rgba(4, 13, 8, 0.92);
+      border: 1px solid rgba(134, 239, 172, 0.25);
+      border-radius: 12px;
+      padding: 14px;
+      height: 250px;
+      overflow-y: auto;
+      font-family: Consolas, Monaco, "Courier New", monospace;
+      font-size: 0.84rem;
+      color: #86efac;
+      line-height: 1.55;
+      white-space: pre-wrap;
+    }
+
+    .chart-card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      backdrop-filter: blur(12px);
+      border-radius: 16px;
+      padding: 20px;
+    }
+
+    .chart-wrap {
+      position: relative;
+      height: 300px;
+      width: 100%;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <h1>AgroSense Soil Salinity Monitor</h1>
+        <p>Raspberry Pi Pico W Wi-Fi Telemetry (GP26 | LEDs GP22 White, GP21 Green, GP20 Red)</p>
+      </div>
+
+      <div class="wifi-controls">
+        <input type="text" id="picoIpInput" placeholder="Pico IP (e.g. 192.168.1.120)" value="" />
+        <button class="btn btn-connect" onclick="connectWiFi()">Connect Wi-Fi</button>
+        <button class="btn btn-disconnect" onclick="disconnectWiFi()">Disconnect</button>
+        <div class="status-badge">
+          <span class="dot" id="statusDot"></span>
+          <span id="connectionText">Disconnected</span>
+        </div>
+      </div>
+    </header>
+
+    <section class="metrics-grid">
+      <div class="card">
+        <div class="card-label">Sensor Reading (GP26)</div>
+        <div class="card-value" id="sensorVal">0</div>
+        <div class="card-sub" id="dataStateSub">No active connection</div>
+      </div>
+
+      <div class="card">
+        <div class="card-label">Soil Salinity Percentage</div>
+        <div class="card-value" id="salinityPct">0%</div>
+        <div class="card-sub">Range: 0% to 97%</div>
+      </div>
+
+      <div class="card">
+        <div class="card-label">Salinity Level</div>
+        <div class="card-value" id="salinityLevel">Normal</div>
+        <div class="card-sub">0-32% Normal | 33-66% Medium | 67-97% High</div>
+      </div>
+
+      <div class="card">
+        <div class="card-label">Active LED Indicator</div>
+        <div class="card-value" id="activeLed">None</div>
+        <div class="card-sub">White (GP22) | Green (GP21) | Red (GP20)</div>
+      </div>
+    </section>
+
+    <section class="main-split">
+      <div class="card">
+        <div class="card-label">AI Message - Field Guardian Action Plan</div>
+        <div class="scenario-tag" id="scenarioCode">SCENARIO: DISCONNECTED (0% BASELINE)</div>
+        <div class="ai-box" id="aiMessage">
+          No connection is active with the Raspberry Pi Pico W, so all readings remain at zero without simulated numbers. Enter the Pico IP address and click Connect Wi-Fi to start live telemetry. Keeping soil salt levels controlled protects roots and prevents soil degradation.
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-label">Serial & Live Stream Monitor</div>
+        <div class="serial-box" id="serialMonitor">[SYSTEM] Disconnected. Enter Pico IP and click Connect Wi-Fi.</div>
+      </div>
+    </section>
+
+    <section class="chart-card">
+      <div class="card-label">Real-Time Salinity Trend (%)</div>
+      <div class="chart-wrap">
+        <canvas id="salinityChart"></canvas>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const SCENARIOS = [
+      { min: 0, max: 2, tag: "NORMAL - ULTRA LOW (0-2%)", msg: "The field guardian should verify that the GP26 probe is inserted firmly into active soil rather than dry air or loose wiring. Near-zero salinity means very low dissolved mineral ions for root nutrition. The soil needs mild organic compost and balanced nutrient-rich irrigation water to support healthy root growth." },
+      { min: 3, max: 5, tag: "NORMAL - VERY LOW (3-5%)", msg: "The field guardian should check moisture spread across the root zone and keep watering steady. Very low salinity indicates minimal salt stress, though tender crops still need essential minerals. Adding well-decomposed organic matter will improve soil structure and nutrient holding." },
+      { min: 6, max: 8, tag: "NORMAL - LOW (6-8%)", msg: "The field guardian should maintain the regular gentle irrigation schedule and monitor soil moisture. Salinity is safe for seedlings and active roots. Light organic mulch will help retain moisture and keep surface conditions stable." },
+      { min: 9, max: 11, tag: "NORMAL - COMFORTABLE (9-11%)", msg: "The field guardian should perform routine morning checks without changing irrigation intervals. Salinity is comfortably inside the normal zone with low osmotic stress on roots. The soil needs balanced organic humus and healthy microbial activity." },
+      { min: 12, max: 14, tag: "NORMAL - STABLE (12-14%)", msg: "The field guardian should observe plant vigor and leaf color during daily field rounds. This salinity level supports steady water uptake without salt buildup. Light compost mixing will keep the soil porous and well aerated." },
+      { min: 15, max: 17, tag: "NORMAL - HEALTHY (15-17%)", msg: "The field guardian should keep irrigation water clean and avoid excessive raw chemical fertilizers. The soil is in a healthy normal state suitable for most crops. Good surface drainage will prevent future salt accumulation." },
+      { min: 18, max: 20, tag: "NORMAL - OPTIMAL (18-20%)", msg: "The field guardian should follow standard scheduled irrigation and check drip lines for even flow. Salinity remains well inside the safe normal range. Organic matter enrichment will help buffer future moisture changes." },
+      { min: 21, max: 23, tag: "NORMAL - BALANCED (21-23%)", msg: "The field guardian should monitor moisture after each watering cycle to prevent standing water. Current salinity does not harm established roots. Sparingly adding organic compost or gypsum can keep soil aggregates loose." },
+      { min: 24, max: 26, tag: "NORMAL - DRIFTING UP (24-26%)", msg: "The field guardian should track the upward salinity trend and verify irrigation water quality. Even inside the normal zone, salts can start gathering near the surface. The soil needs steady water infiltration and organic matter to prevent crusting." },
+      { min: 27, max: 29, tag: "NORMAL - APPROACHING MEDIUM (27-29%)", msg: "The field guardian is approaching the Medium threshold and should prepare a mild leaching check before salts rise further. Early salt buildup can gradually reduce root water uptake if left unchecked. The soil needs controlled watering and good drainage to flush early surface salts." },
+      { min: 30, max: 32, tag: "NORMAL - BORDERLINE MEDIUM (30-32%)", msg: "The field guardian should act right now while still in the Normal zone because salinity is right at the Medium edge. Check evaporation hotspots and ensure irrigation water has low salinity. The soil needs gentle leaching irrigation and organic amendments to stop crossing into Medium." },
+      { min: 33, max: 35, tag: "MEDIUM - ENTRY LEVEL (33-35%)", msg: "The field guardian has entered Medium salinity and should shift to slightly deeper watering cycles to push salts below the root zone. Moderate salts can begin slowing nutrient uptake in sensitive crops. The soil needs improved drainage and organic compost to restore root balance." },
+      { min: 36, max: 38, tag: "MEDIUM - EARLY MODERATE (36-38%)", msg: "The field guardian should inspect drainage paths and make sure excess water drains freely after irrigation. Medium salinity is starting to challenge delicate roots and slow growth. The soil requires clean irrigation water and gypsum if sodic tendencies exist." },
+      { min: 39, max: 41, tag: "MEDIUM - MODERATE (39-41%)", msg: "The field guardian should avoid heavy fertilizer applications in peak heat and schedule deeper root-zone flushing. At moderate salinity, osmotic pressure starts limiting water absorption. The soil needs organic matter and balanced calcium/gypsum treatment." },
+      { min: 42, max: 44, tag: "MEDIUM - ELEVATED MODERATE (42-44%)", msg: "The field guardian should test multiple spots in the plot to see if salt is concentrated near the top layer. Medium salinity can cause mild leaf-edge stress if ignored. The soil needs controlled leaching and organic conditioning to protect soil health." },
+      { min: 45, max: 47, tag: "MEDIUM - MID RANGE (45-47%)", msg: "The field guardian should check readings more frequently and verify uniform water distribution across the field. The soil is firmly in the Medium range where crop yield can begin declining. Deep watering with proper drainage is needed to gradually dilute salts." },
+      { min: 48, max: 50, tag: "MEDIUM - HALFWAY MARK (48-50%)", msg: "The field guardian should check irrigation source salinity and stop high-salt inputs immediately. Halfway through the Medium band, roots face clear resistance drawing water. The soil needs leaching fractions, organic compost, and soil aeration." },
+      { min: 51, max: 53, tag: "MEDIUM - UPPER MODERATE (51-53%)", msg: "The field guardian should clear any blockages in drainage channels so water can move downward freely. Ongoing salinity at this level can stunt crop growth. The soil needs amendments like gypsum and organic matter to improve permeability." },
+      { min: 54, max: 56, tag: "MEDIUM - STRESSED MODERATE (54-56%)", msg: "The field guardian should watch for wilting symptoms even when soil feels moist, which signals salt stress. Medium salinity is becoming heavy on the active root zone. The soil needs targeted salt leaching and organic humus to restore soil tilth." },
+      { min: 57, max: 59, tag: "MEDIUM - WARNING DRIFT (57-59%)", msg: "The field guardian should prepare an urgent action plan as salinity climbs toward the High zone. Higher dissolved salts make it harder for roots to absorb water. The soil needs structured leaching and organic soil conditioners to lower salt load." },
+      { min: 60, max: 62, tag: "MEDIUM - APPROACHING HIGH (60-62%)", msg: "The field guardian should take decisive action now because salinity is nearing the High danger threshold. Leaving Medium salinity unchecked risks severe root stress and yield loss. The soil needs thorough leaching irrigation, clean water, and organic/gypsum improvement." },
+      { min: 63, max: 66, tag: "MEDIUM - BORDERLINE HIGH (63-66%)", msg: "The field guardian is at the top of the Medium range and must act before crossing into High salinity. Salts are accumulating strongly and threatening root function. The soil needs immediate leaching management, open drainage, and soil structure recovery." },
+      { min: 67, max: 69, tag: "HIGH - ENTRY ALERT (67-69%)", msg: "The field guardian has entered the High salinity zone and must prioritize salt remediation right away. High salt levels strongly restrict water uptake and can injure active roots. The soil needs intensive leaching with low-salinity water, clear drainage, and gypsum/organic amendment." },
+      { min: 70, max: 72, tag: "HIGH - SEVERE ALERT (70-72%)", msg: "The field guardian should inspect field drainage outlets immediately and stop salt-adding inputs. High salinity damages root tips and reduces nutrient availability. The soil requires deep controlled flushing, good drainage, and organic matter to rebuild health." },
+      { min: 73, max: 75, tag: "HIGH - CRITICAL ZONE (73-75%)", msg: "The field guardian should act urgently to prevent severe crop stress and soil compaction. At high salinity, crops face strong physiological drought even in damp soil. The soil needs thorough salt leaching and soil-improving amendments such as gypsum and compost." },
+      { min: 76, max: 78, tag: "HIGH - HEAVY SALINITY (76-78%)", msg: "The field guardian should check for waterlogging or poor drainage that traps salts near roots. Heavy salinity threatens crop survival if not flushed and managed carefully. The soil needs effective drainage channels, leaching water, and organic conditioning." },
+      { min: 79, max: 81, tag: "HIGH - DANGEROUS LEVEL (79-81%)", msg: "The field guardian must treat this as a high-priority soil recovery event and verify nearby probe spots. Dangerous salinity can burn roots and halt normal growth. The soil needs deep leaching cycles, drainage maintenance, and mineral/organic remediation." },
+      { min: 82, max: 84, tag: "HIGH - EXTREME STRESS (82-84%)", msg: "The field guardian should intervene immediately to flush excess salts and protect remaining root vigor. Extreme salinity causes severe osmotic stress in crops. The soil needs well-managed leaching irrigation, unblocked drainage, and organic/gypsum treatment." },
+      { min: 85, max: 87, tag: "HIGH - SEVERE DEGRADATION RISK (85-87%)", msg: "The field guardian should take rapid corrective steps and follow salt-affected land agronomy practices. Very high salinity degrades soil structure and sharply cuts productivity. The soil needs thorough leaching where drainage allows, plus organic compost and gypsum." },
+      { min: 88, max: 90, tag: "HIGH - NEAR MAXIMUM ALERT (88-90%)", msg: "The field guardian must act decisively to prevent severe soil salinization damage across the zone. Near-maximum salinity heavily stresses roots and lowers fertility. The soil requires controlled leaching, drainage clearance, and organic/gypsum restoration." },
+      { min: 91, max: 93, tag: "HIGH - CRITICAL EMERGENCY (91-93%)", msg: "The field guardian should address this critical salinity reading immediately by checking water quality and drainage flow. Critical salt levels pose a major threat to crop survival and soil balance. The soil needs targeted salt flushing, proper drainage, and organic/gypsum conditioning." },
+      { min: 94, max: 95, tag: "HIGH - ACUTE SALINITY (94-95%)", msg: "The field guardian must respond urgently to acute salinity that severely disrupts root water balance. Immediate action is needed to prevent lasting damage to crops and soil structure. The soil needs deep leaching management, unobstructed drainage, and organic/gypsum amendments." },
+      { min: 96, max: 97, tag: "HIGH - PEAK RANGE (96-97%)", msg: "The field guardian has reached the peak of the monitoring scale and must take urgent emergency action to remediate severe salinity. Peak salinity heavily impairs root function and soil fertility. The soil needs immediate leaching where drainage permits, thorough drainage checks, and organic/gypsum restoration." }
+    ];
+
+    const EXTRA_SCENARIOS = [
+      { min: 1, max: 1, tag: "NORMAL - TRACE READING (1%)", msg: "The field guardian should verify probe contact and confirm that the sensor is not reading dry surface dust. A 1% reading indicates very low dissolved salts and minimal mineral activity. The soil needs balanced organic compost and steady moisture to support healthy root growth." },
+      { min: 4, max: 4, tag: "NORMAL - LIGHT TRACE (4%)", msg: "The field guardian should check irrigation distribution and keep water delivery consistent across the zone. A 4% reading shows low salinity with safe conditions for tender roots. Adding organic matter will help retain nutrients and improve soil structure." },
+      { min: 10, max: 10, tag: "NORMAL - STEADY BASELINE (10%)", msg: "The field guardian should maintain routine monitoring and verify that drip lines are free of clogs. A 10% reading sits comfortably in the normal range with low salt stress. The soil benefits from compost and balanced moisture without over-fertilization." },
+      { min: 28, max: 28, tag: "NORMAL - PRE-MEDIUM WATCH (28%)", msg: "The field guardian should watch the upward trend closely as salinity nears the Medium threshold. A 28% reading is still normal, but salts are beginning to gather. Good drainage and controlled watering will keep the soil from crossing into Medium." },
+      { min: 34, max: 34, tag: "MEDIUM - JUST ENTERED MEDIUM (34%)", msg: "The field guardian should adjust irrigation depth slightly because salinity has just entered the Medium range. Early moderate salts can begin affecting sensitive roots if ignored. The soil needs proper drainage and organic matter to stay balanced." },
+      { min: 49, max: 49, tag: "MEDIUM - MID-HIGH WATCH (49%)", msg: "The field guardian should monitor crop leaves and check irrigation water quality at this mid-Medium level. Moderate salinity can reduce water uptake efficiency over time. The soil needs leaching management and organic conditioning to prevent further rise." },
+      { min: 65, max: 65, tag: "MEDIUM - LAST STEP BEFORE HIGH (65%)", msg: "The field guardian should take immediate preventive steps because salinity is right before the High threshold. High salt levels are close to taking over the root zone. The soil needs thorough leaching, clear drainage, and organic/gypsum support." },
+      { min: 74, max: 74, tag: "HIGH - ACTIVE HIGH ALERT (74%)", msg: "The field guardian must prioritize salt reduction immediately as salinity is firmly in the High range. High salts make water absorption difficult and stress plant roots. The soil needs deep flushing with clean water, good drainage, and soil amendments." },
+      { min: 97, max: 97, tag: "HIGH - MAXIMUM SCALE (97%)", msg: "The field guardian is at the top of the scale (97%) and must execute urgent salt remediation right away. Maximum salinity poses severe stress to roots and soil structure. The soil needs immediate drainage checks, controlled leaching, and organic/gypsum restoration." }
+    ];
+
+    const ALL_SCENARIOS = [...SCENARIOS, ...EXTRA_SCENARIOS];
+
+    let isConnected = false;
+    let pollTimer = null;
+    const MAX_POINTS = 40;
+
+    const chartCtx = document.getElementById("salinityChart").getContext("2d");
+    const salinityChart = new Chart(chartCtx, {
+      type: "line",
+      data: {
+        labels: [],
+        datasets: [{
+          label: "Soil Salinity (%)",
+          data: [],
+          borderColor: "#4ade80",
+          backgroundColor: "rgba(74, 222, 128, 0.18)",
+          borderWidth: 2.5,
+          tension: 0.25,
+          fill: true,
+          pointRadius: 2
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        scales: {
+          x: { ticks: { color: "#bbf7d0" }, grid: { color: "rgba(187, 247, 208, 0.12)" } },
+          y: { min: 0, max: 97, ticks: { color: "#bbf7d0" }, grid: { color: "rgba(187, 247, 208, 0.12)" } }
+        },
+        plugins: { legend: { labels: { color: "#f0fdf4" } } }
+      }
+    });
+
+    function appendSerial(line) {
+      const box = document.getElementById("serialMonitor");
+      const now = new Date().toLocaleTimeString();
+      box.textContent += `\n[${now}] ${line}`;
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function pickScenario(pct, connected, hasData) {
+      if (!connected) {
+        return {
+          tag: "SCENARIO: DISCONNECTED (0% BASELINE)",
+          msg: "Connection to the Raspberry Pi Pico W is inactive, so all readings are held at zero without simulated numbers. Click Connect Wi-Fi with a valid Pico IP to start live telemetry. Keeping soil salinity monitored helps protect roots and prevent soil degradation."
+        };
+      }
+      if (!hasData) {
+        return {
+          tag: "SCENARIO: CONNECTED - WAITING FOR DATA",
+          msg: "The platform is connected to the Pico W, and no sensor payload has arrived yet. Values remain at zero until valid sensor data is received. Once data arrives, the guardian plan will update immediately to protect soil health."
+        };
+      }
+      const clamped = Math.max(0, Math.min(97, Number(pct) || 0));
+      return ALL_SCENARIOS.find(s => clamped >= s.min && clamped <= s.max) || SCENARIOS[0];
+    }
+
+    function pushChartPoint(label, val) {
+      salinityChart.data.labels.push(label);
+      salinityChart.data.datasets[0].data.push(val);
+      if (salinityChart.data.labels.length > MAX_POINTS) {
+        salinityChart.data.labels.shift();
+        salinityChart.data.datasets[0].data.shift();
+      }
+      salinityChart.update();
+    }
+
+    function resetToZeros(stateLabel, dotClass, aiScenario) {
+      document.getElementById("sensorVal").textContent = "0";
+      document.getElementById("salinityPct").textContent = "0%";
+      document.getElementById("salinityLevel").textContent = "Normal";
+      document.getElementById("activeLed").textContent = "None";
+      document.getElementById("connectionText").textContent = stateLabel;
+      document.getElementById("dataStateSub").textContent = stateLabel;
+
+      const dot = document.getElementById("statusDot");
+      dot.className = "dot" + (dotClass ? ` ${dotClass}` : "");
+
+      document.getElementById("scenarioCode").textContent = aiScenario.tag;
+      document.getElementById("aiMessage").textContent = aiScenario.msg;
+
+      pushChartPoint(new Date().toLocaleTimeString(), 0);
+    }
+
+    async function pollTelemetry() {
+      if (!isConnected) return;
+      const ip = document.getElementById("picoIpInput").value.trim();
+      if (!ip) return;
+
+      const baseUrl = ip.startsWith("http") ? ip.replace(/\/+$/, "") : `http://${ip}:5000`;
+
+      try {
+        const res = await fetch(`${baseUrl}/api/telemetry`, { cache: "no-store" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+
+        const hasData = Boolean(data.has_data);
+        if (!hasData) {
+          const waitScenario = pickScenario(0, true, false);
+          resetToZeros("Waiting for Data", "waiting", waitScenario);
+          appendSerial("Connected to Pico W. Waiting for sensor data...");
+          return;
+        }
+
+        const pct = Math.max(0, Math.min(97, Number(data.salinity_pct) || 0));
+        const raw = Number(data.raw_value) || 0;
+        const level = data.level || (pct <= 32 ? "Normal" : pct <= 66 ? "Medium" : "High");
+        const activeLed = data.active_led || (level === "Normal" ? "White LED (GP22)" : level === "Medium" ? "Green LED (GP21)" : "Red LED (GP20)");
+
+        document.getElementById("sensorVal").textContent = String(raw);
+        document.getElementById("salinityPct").textContent = `${pct}%`;
+        document.getElementById("salinityLevel").textContent = level;
+        document.getElementById("activeLed").textContent = activeLed;
+        document.getElementById("connectionText").textContent = "Connected";
+        document.getElementById("dataStateSub").textContent = "Live telemetry active";
+        document.getElementById("statusDot").className = "dot online";
+
+        const scenario = pickScenario(pct, true, true);
+        document.getElementById("scenarioCode").textContent = scenario.tag;
+        document.getElementById("aiMessage").textContent = scenario.msg;
+
+        if (data.serial_log) {
+          appendSerial(data.serial_log);
+        }
+
+        pushChartPoint(new Date().toLocaleTimeString(), pct);
+      } catch (err) {
+        const errScenario = pickScenario(0, false, false);
+        resetToZeros("Disconnected", "", errScenario);
+        appendSerial(`Connection error (${err.message}). Values reset to 0.`);
+      }
+    }
+
+    function connectWiFi() {
+      const ip = document.getElementById("picoIpInput").value.trim();
+      if (!ip) {
+        appendSerial("Please enter the Raspberry Pi Pico IP address first.");
+        return;
+      }
+
+      isConnected = true;
+      clearInterval(pollTimer);
+      appendSerial(`Connecting to Pico W at ${ip}...`);
+      pollTelemetry();
+      pollTimer = setInterval(pollTelemetry, 200);
+    }
+
+    function disconnectWiFi() {
+      isConnected = false;
+      clearInterval(pollTimer);
+      pollTimer = null;
+      const sc = pickScenario(0, false, false);
+      resetToZeros("Disconnected", "", sc);
+      appendSerial("Disconnected by user. All telemetry values set to 0.");
+    }
+
+    resetToZeros("Disconnected", "", pickScenario(0, false, false));
+  </script>
+</body>
+</html>
